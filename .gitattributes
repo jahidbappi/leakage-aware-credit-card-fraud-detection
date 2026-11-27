@@ -1,0 +1,8 @@
+* text=auto
+*.tex text
+*.cls text
+*.md text
+*.cff text
+*.bib text
+*.pdf binary
+*.png binary

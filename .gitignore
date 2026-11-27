@@ -1,0 +1,26 @@
+# Operating-system metadata
+.DS_Store
+Thumbs.db
+
+# LaTeX intermediate files (the paper PDF is intentionally tracked)
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+*.lof
+*.lot
+
+# Local environments and editor files
+.env
+.env.*
+!.env.example
+.venv/
+.vscode/
+.idea/

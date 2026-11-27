@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "Please cite the accepted conference paper using the preferred citation below."
+title: "A Leakage-Aware Two-Stage Framework for Temporal and Graph-Based Credit Card Fraud Detection"
+authors: &authors
+  - family-names: "Mahi"
+    given-names: "Moynul Islam"
+  - family-names: "Fahad"
+    given-names: "Mahfuzur Rahman Khan"
+  - family-names: "Islam"
+    given-names: "Md. Jahidul"
+  - family-names: "Nur"
+    given-names: "Kamruddin"
+  - family-names: "Nahar"
+    given-names: "Aminun"
+repository-artifact: "https://github.com/jahidbappi/leakage-aware-credit-card-fraud-detection"
+url: "https://github.com/jahidbappi/leakage-aware-credit-card-fraud-detection"
+keywords:
+  - credit-card fraud detection
+  - data leakage
+  - temporal transformer
+  - graph embedding
+  - two-stage classification
+  - explainability
+preferred-citation:
+  type: conference-paper
+  authors: *authors
+  title: "A Leakage-Aware Two-Stage Framework for Temporal and Graph-Based Credit Card Fraud Detection"
+  collection-title: "2026 International Conference on Recent Progresses in Science, Engineering and Technology (ICRPSET)"
+  year: 2026
+  notes: "Accepted conference paper; proceedings details pending."
+  url: "https://github.com/jahidbappi/leakage-aware-credit-card-fraud-detection"

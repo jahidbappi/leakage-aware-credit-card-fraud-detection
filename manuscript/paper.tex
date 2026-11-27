@@ -1,0 +1,417 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage{cite,amsmath,graphicx,booktabs,array,url,enumitem,eso-pic,float}
+\usepackage[hidelinks]{hyperref}
+\setlist{nosep}
+\def\IEEEbibitemsep{0pt plus .5pt}
+\makeatletter
+\newcommand{\linebreakand}{\end{@IEEEauthorhalign}\hfill\mbox{}\par\mbox{}\hfill\begin{@IEEEauthorhalign}}
+\makeatother
+\setlength{\textfloatsep}{5pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{5pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{3pt}
+\renewcommand{\topfraction}{0.9}\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\textfraction}{0.07}\renewcommand{\floatpagefraction}{0.85}\renewcommand{\dblfloatpagefraction}{0.85}
+
+% Conference header (top left, first page) -- ICRPSET 2026
+\AddToShipoutPictureBG*{\AtPageUpperLeft{\put(\LenToUnit{0.625in},\LenToUnit{-0.45in}){\parbox[t]{6.5in}{\footnotesize
+2026 International Conference on Recent Progresses in Science, Engineering and Technology (ICRPSET)\\
+8-9 December, 2026, Faculty of Engineering, University of Rajshahi, Rajshahi-6205, Bangladesh}}}}
+
+\begin{document}
+
+\title{A Leakage-Aware Two-Stage Framework for Temporal and Graph-Based Credit Card Fraud Detection}
+
+\author{
+\IEEEauthorblockN{Moynul Islam Mahi}
+\IEEEauthorblockA{
+\textit{Department of Computer Science}\\
+\textit{American International University-Bangladesh}\\
+Dhaka, Bangladesh\\
+23-50350-1@student.aiub.edu}
+\and
+\IEEEauthorblockN{Mahfuzur Rahman Khan Fahad}
+\IEEEauthorblockA{
+\textit{Department of Computer Science}\\
+\textit{American International University-Bangladesh}\\
+Dhaka, Bangladesh\\
+23-50349-1@student.aiub.edu}
+\linebreakand
+\IEEEauthorblockN{Md. Jahidul Islam}
+\IEEEauthorblockA{
+\textit{Department of Computer Science}\\
+\textit{American International University-Bangladesh}\\
+Dhaka, Bangladesh\\
+23-50365-1@student.aiub.edu}
+\and
+\IEEEauthorblockN{Kamruddin Nur}
+\IEEEauthorblockA{
+\textit{Department of Computer Science}\\
+\textit{American International University-Bangladesh}\\
+Dhaka, Bangladesh\\
+kamruddin@aiub.edu}
+\linebreakand
+\IEEEauthorblockN{Aminun Nahar}
+\IEEEauthorblockA{
+\textit{Department of Computer Science}\\
+\textit{American International University-Bangladesh}\\
+Dhaka, Bangladesh\\
+aminun.nahar@aiub.edu}
+}
+
+% Copyright notice (bottom left, first page)
+\IEEEpubid{\makebox[\columnwidth]{979-8-3195-1490-5/26/\$31.00 \copyright{}2026 IEEE \hfill} \hspace{\columnsep}\makebox[\columnwidth]{ }}
+\maketitle
+
+\begin{abstract}
+Fraud detectors must catch rare fraud without flooding analysts with false alerts, and must be evaluated without leaking future information. We propose a leakage-aware two-stage framework in which a LightGBM filter routes suspicious transactions to an XGBoost verifier that fuses 21 causal tabular features, a self-supervised Temporal Transformer embedding and customer--merchant graph embeddings, and is trained on out-of-fold routed data. On the Sparkov benchmark, with a chronological split, one validation threshold rule for every model, re-implemented baselines and five seeds, the cascade achieves the highest precision (0.980 $\pm$ 0.004) and the fewest alerts (3.34 per 1,000 transactions). Its F1 (0.909 $\pm$ 0.002) trails single-stage XGBoost (0.925 $\pm$ 0.003) because the filter discards about 15\% of fraud. Raising the filter's recall target to 0.98 lifts F1 to 0.930, level with the best single-stage models, while the verifier scores only 0.8\% of transactions. The temporal embedding improves single-stage models; the graph embedding does not.
+\end{abstract}
+
+\begin{IEEEkeywords}
+credit-card fraud detection, data leakage, temporal transformer, graph embedding, two-stage classification, explainability
+\end{IEEEkeywords}
+
+\section{Introduction}
+\begin{table*}[!t]
+\centering
+\caption{Positioning against closely related fraud-detection studies}
+\label{tab:I}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{5.6cm}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{5.2cm}@{}}
+\toprule
+\textbf{Study} & \textbf{Data; approach} & \textbf{Reported} & \textbf{Limitation vs. this work} \\
+\midrule
+Adesina, Howe \cite{r2} & Sparkov; RF, 5 imbalance treatments & SMOTE+Tomek best; AUC 0.904 & Stratified folds; no temporal holdout \\
+Albalawi, Dardouri \cite{r3} & European, PaySim; RF, focal-loss net & RF F1 0.826 & Other datasets \\
+Chen et al. \cite{r4} & European, bank; sampling + self-supervision & F1 0.83 & No graph features; long training \\
+Al Rafi et al. \cite{r18} & European; contrastive self-supervision & F1 0.930 & No temporal--graph cascade; different protocol \\
+Cherif et al. \cite{r5} & Card records; encoder--decoder GNN & F1 0.86; recall 0.92 & Relational only \\
+Chen et al. \cite{r6} & IEEE-CIS; Temporal Transformer + CTGAN & F1 0.883 & Temporal only; other protocol \\
+Lunghi et al. \cite{r7} & RL adversarial attack & Model-dependent & Robustness; not evaluated here \\
+\textbf{This work} & Sparkov; tabular + temporal + graph, LightGBM$\rightarrow$XGBoost cascade & F1 0.909$\pm$0.002; P 0.980 & Later-period holdout, one threshold rule; synthetic data \\
+\bottomrule
+\end{tabular}
+\end{table*}
+Card payments carry most retail spending, and card fraud costs issuers, merchants and customers billions of dollars every year. Banks therefore score every transaction and send the most suspicious ones to analysts or to automatic declines. A model must catch as much fraud as possible while keeping false alerts small enough for a review team to handle and for honest customers to tolerate.
+
+
+Four properties make the task hard. Fraud is rare: only 0.39\% of test transactions here are fraudulent, so accuracy and even ROC-AUC can look excellent while most fraud is missed. Transactions arrive in time order, and random splits or resampling before the split leak future information and inflate results \cite{r1}. Fraud is sequential and relational: a transaction is suspicious partly because of what the same card did shortly before and which merchants the customer normally uses. Finally, published comparisons often tune the threshold of the proposed model only, which makes F1 unfair. A fraud system must screen every transaction cheaply but can afford a richer model on the small suspicious fraction, so a two-stage cascade matches the workflow. Cascades also bring rarely measured risks: a fraud rejected by the filter is never recovered, and a verifier trained on records routed by a filter fitted on the same records sees different data in training than in deployment.
+
+
+The key contributions of the research are given below.
+\begin{enumerate}[leftmargin=*,label=\arabic*)]\item A leakage-audited chronological protocol with documented processing, causal features verified by brute-force recomputation, and leakage checks (label permutation, single-feature separability, unseen entities).\item A two-stage framework that fuses 21 causal tabular features with a self-supervised Temporal Transformer embedding and customer--merchant graph embeddings, and trains its verifier on out-of-fold routed data so that training matches deployment.\item A matched evaluation: one validation threshold objective for every model, matched recall and false-positive rate, re-implemented existing methods on the same split, a factorial ablation, and five seeds with bootstrap intervals.\item Explicit accounting of the cascade: fraud removed by Stage 1, Stage 2 screening rate, analyst workload, and the population behind every metric.\end{enumerate}
+
+\hyperref[sec:related-work]{Section~\ref*{sec:related-work}} reviews related work; \hyperref[sec:methodology]{Section~\ref*{sec:methodology}} presents the dataset, preprocessing, splitting, framework and evaluation protocol; and \hyperref[sec:results]{Section~\ref*{sec:results}} reports the results, beginning with the \hyperref[sec:experimental-setup]{experimental setup}. \hyperref[sec:conclusion]{Section~\ref*{sec:conclusion}} concludes the paper with future work.
+
+\section{Related Works}\label{sec:related-work}
+Adesina and Howe \cite{r2} compared five imbalance treatments for Random Forest (RF) on the Sparkov-based Kaggle data under stratified K-fold validation. SMOTE+Tomek gave the best precision--recall balance and class weights ROC-AUC 0.904, but no strategy won every metric and the folds ignore transaction time.
+
+Albalawi and Dardouri \cite{r3} trained Logistic Regression, Decision Tree, RF and a focal-loss network with SMOTE on the European Kaggle and PaySim data. RF reached F1 0.826 and the focal-loss model the highest precision, but transactions are scored in isolation, without sequence or relational context.
+
+Chen et al. \cite{r4} combined intelligent sampling with self-supervised learning in a fraud detection network evaluated on the European data and a 133-million-transaction bank dataset. It reached F1 0.83 on the European data, but training took about 20 hours and no graph features are used.
+
+Al Rafi et al. \cite{r18} proposed CCFD-SSL, a contrastive self-supervised framework for credit-card fraud detection, and reported an F1 score of 0.9299 on the European dataset. This is closely related through its use of self-supervised representations, while our framework additionally combines temporal and customer--merchant graph embeddings in a leakage-aware two-stage cascade. The scores are not directly comparable because the data and evaluation protocols differ.
+
+Cherif et al. \cite{r5} modeled customer--merchant relations with an encoder--decoder graph neural network on card transaction records, reaching F1 0.86, recall 0.92 and AUROC 0.92 (0.81 for an autoencoder). It is relational only: it relies on geographic distance, uses no temporal context and was not shown to scale to production graphs.
+
+Chen et al. \cite{r6} paired a Temporal Transformer with CTGAN class balancing on IEEE-CIS; attention over each account's history gave ROC-AUC 0.982 and F1 0.883. It is temporal only, needs enough history per account, and its split protocol differs from a later-period holdout.
+
+Lunghi et al. \cite{r7} proposed FRAUD-RLA, a reinforcement-learning adversarial attack on fraud classifiers, evaluated on public and synthetic data. It beat baseline attacks in most visibility settings and breached neural networks more often than RF, showing a robustness threat that detection studies, including ours, rarely evaluate.
+
+Table~\ref{tab:I} summarizes these studies. Unlike them, our framework combines temporal and relational views in a cascade whose 69-dimensional verifier runs on under 1\% of transactions, and evaluates it under one chronological protocol with a common threshold rule, matched ablations and repeated seeds.
+
+\section{Methodology}\label{sec:methodology}
+\subsection{Dataset}
+We use the public Sparkov-based Credit Card Transactions Fraud Detection Dataset \cite{r8}. It provides a training file (1,296,675 transactions, 1 Jan 2019--21 Jun 2020) and a separate test file (555,719 transactions, 21 Jun--31 Dec 2020). Each record holds a timestamp, card number, merchant, category, amount, customer demographics and location, merchant location and a binary fraud label.
+
+\subsection{Dataset Preprocessing}
+The audit found no missing values, no duplicate rows and no shared transaction identifier, so no record is removed (Table~\ref{tab:II}). The 21 tabular features cover log amount, cyclic hour and weekday encodings, age, log city population, customer--merchant distance, card and merchant history (earlier counts, mean amount, amount ratio, time since the previous transaction, 24-hour count and amount) and frequency encodings of five categorical fields. History features use only records that precede the current one on one time-ordered stream, and frequency maps are fitted on the training partition. Structural missingness occurs only for a card's first transaction (999 cases), handled with sentinel values (count 0, ratio 1, time gap $-$1); 9,914 transactions with fewer than ten earlier same-card transactions are padded and masked. Recomputing the history features of 300 random validation and test transactions by brute force gives a maximum absolute difference of 4.15 $\times$ 10$^{-7}$.
+
+\begin{table}[H]
+\centering
+\caption{Records, fraud cases and prevalence. The integrity checks remove no record, so raw and checked counts are identical.}
+\label{tab:II}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Step and partition} & \textbf{Records} & \textbf{Fraud} & \textbf{Prev. (\%)} \\
+\midrule
+Raw = checked: fraudTrain.csv & 1,296,675 & 7,506 & 0.579 \\
+Raw = checked: fraudTest.csv & 555,719 & 2,145 & 0.386 \\
+Partition: train & 1,037,340 & 5,968 & 0.575 \\
+Partition: val & 259,335 & 1,538 & 0.593 \\
+Partition: test & 555,719 & 2,145 & 0.386 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\subsection{Dataset Splitting}
+The training file is sorted by timestamp (ties by identifier) and cut at its 80th-percentile position, between two distinct timestamps (6 March 2020, 07:15:17 and 07:16:43). The earlier 80\% (1,037,340 transactions, 1 Jan 2019--6 Mar 2020) is the training partition and the later 20\% (259,335 transactions, 6 Mar--21 Jun 2020) the validation partition. The test file begins 48 seconds after the last validation transaction and is never used to fit a model, encoder, scaler, frequency map or threshold. Fraud prevalence is 0.575\%, 0.593\% and 0.386\%; all 693 test merchants appear in training, while 16 test cards (163 transactions, all fraudulent) never do.
+
+\subsection{Proposed Framework}
+Fig.~\ref{fig:1} shows the framework; its seven phases are summarized below.
+
+\begin{figure}[!tb]
+\centering
+\includegraphics[width=\columnwidth]{fig_framework.png}
+\caption{Leakage-aware two-stage temporal--graph framework (P1--P7).}
+\label{fig:1}
+\end{figure}
+\textbf{P1 -- Data protocol.} The raw files are audited and split chronologically (Sections III-B and III-C); models, encoders and scalers are fitted on the training partition only, thresholds on the validation partition only, and the test file is used only for evaluation.
+
+\textbf{P2 -- Causal features.} The 21 tabular features are computed from strictly earlier records on one time-ordered stream and verified by brute-force recomputation (Section III-B).
+
+\textbf{P3 -- Label-free representations.} The ten preceding transactions of each card form a sequence over log amount, hour, weekday, distance and log elapsed time; a two-layer Transformer encoder \cite{r9} ($d_{\mathrm{model}}$ = 32, four heads) pretrained for five epochs on 15\% masked-position reconstruction gives a frozen 16-dimensional embedding. A single-layer GraphSAGE-style encoder \cite{r10}, trained for ten epochs by link prediction on the training customer--merchant graph (965 customer and 694 merchant nodes, 442,345 edges; 83.4\% of test edges seen in training), gives 16 customer and 16 merchant dimensions. No encoder sees a fraud label, so the final vector has 69 dimensions (21 + 16 + 32).
+
+\textbf{P4 -- Stage 1 filter.} LightGBM \cite{r11} scores the 21 tabular features, $s_{1}$(x). A fraud it rejects cannot be recovered, so its threshold is chosen for coverage,
+
+\begin{equation}\tau_1=\max\{\tau:\ \mathrm{Recall}_{\mathrm{val}}(s_1\geq\tau)\geq 0.90\}\end{equation}
+To avoid over-confident in-sample routing, the training partition is cut into K = 5 contiguous time blocks, each scored by a LightGBM f$^{(-k)}$ fitted on the other four, and the Stage 2 training set is
+
+\begin{equation}\mathcal{D}_2=\{(x,y)\in\mathrm{train}:\ f^{(-k(x))}(x)\geq\tau_1\}\end{equation}
+\textbf{P5 -- Stage 2 verifier.} XGBoost \cite{r12} scores the 69-dimensional vector of routed transactions, $s_{2}$(x), and the system decision is
+
+\begin{equation}\hat{y}(x)=\mathbf{1}[s_1(x)\geq\tau_1]\cdot\mathbf{1}[s_2(x)\geq\tau_2]\end{equation}
+where $\tau_{2}$ maximizes the validation F1 of the whole system. Validation and test transactions are routed by the Stage 1 model fitted on the whole training partition, as in deployment; both classifiers use a class weight equal to their negative-to-positive ratio (172.8 for Stage 1).
+
+\textbf{P6 -- Evaluation.} Every model is scored on all 555,719 test transactions, a transaction rejected by Stage 1 counting as negative, with the protocol of Section III-E. For ranking metrics, a composite score avoids the ties of zero-filled filtered transactions (routed means $s_{1}$(x) $\geq$ $\tau_{1}$),
+
+\begin{equation}r(x)=\begin{cases}1+s_2(x) & \text{if routed},\\ s_1(x) & \text{otherwise}\end{cases}\end{equation}
+\textbf{P7 -- Interpretation and monitoring.} SHAP TreeExplainer values \cite{r13} explain 2,000 routed test transactions; ADWIN \cite{r14} monitors the chronological error stream as a retrospective, delayed-label monitor; and the label-free Population Stability Index (PSI) of five inputs per test month separates input changes from performance changes.
+
+\subsection{Evaluation Protocol}
+Every model, baselines included, receives the threshold that maximizes validation F1; thresholds are never tuned on test data. With TP, FP, TN and FN the confusion counts, precision P, recall R and F1 are
+
+\begin{equation}F1=\frac{2PR}{P+R},\quad P=\frac{TP}{TP+FP},\quad R=\frac{TP}{TP+FN}\end{equation}
+ROC-AUC integrates the true-positive rate TPR = TP/(TP + FN) over the false-positive rate FPR = FP/(FP + TN),
+
+\begin{equation}\text{ROC-AUC}=\int_0^1 \mathrm{TPR}\,d(\mathrm{FPR})\end{equation}
+and PR-AUC is the average precision over ranked thresholds n,
+
+\begin{equation}\text{PR-AUC}=\sum_n (R_n-R_{n-1})\,P_n\end{equation}
+We also report alerts per 1,000 transactions, precision at recall 0.70 and 0.80, and recall at false-positive rates of 0.01\% and 0.05\% (about 55 and 277 false alerts). The whole pipeline is repeated with five seeds (mean $\pm$ s.d.); seed 0 adds 1,000-replicate Poisson-bootstrap intervals. Leakage checks train Stage 1 on permuted labels, measure the test ROC-AUC of each single input, and evaluate cards seen in training.
+
+\section{Results}\label{sec:results}
+
+\subsection{Experimental Setup}\label{sec:experimental-setup}
+A single Jupyter notebook produces every number, table and figure. It uses PyTorch (Temporal Transformer, graph encoder, MLP), LightGBM, XGBoost, scikit-learn, imbalanced-learn, SHAP and River (ADWIN); versions were NumPy 2.1.3, pandas 2.3.3, PyTorch 2.11.0, LightGBM 4.6.0, XGBoost 3.4.1, scikit-learn 1.6.1, SHAP 0.54.1 and River 0.27.0. Each seed took about 30 minutes on a Kaggle GPU notebook (about 2.5 hours for five). Hyperparameters (Table~\ref{tab:VIII}) were fixed in advance and not tuned on test data.
+
+\begin{table}[H]
+\centering
+\caption{Experimental configuration}
+\label{tab:VIII}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}p{6.6cm}@{}}
+\toprule
+\textbf{Component} & \textbf{Setting} \\
+\midrule
+Temporal Transformer & 10 prior same-card txns, 5 inputs; 2 layers, 4 heads, $d_{\mathrm{model}}$ = 32; 15\% masking, MSE, 5 epochs; 16-d output \\
+Graph encoder & 1 GraphSAGE-style layer, mean aggregation; link prediction, BCE, 10 epochs; 16 + 16-d output \\
+Stage 1 & LightGBM, 400 trees, 63 leaves, lr 0.05, bagging 0.8; $\tau_{1}$: val. recall $\geq$ 0.90; 5-block OOF routing \\
+Stage 2 & XGBoost, 400 trees, depth 6, lr 0.05, subsample 0.8; $\tau_{2}$: val. max F1 \\
+Baselines & LR (balanced, standardized); RF 300 trees, balanced subsample, min. leaf 5; single-stage LightGBM and XGBoost as above \\
+Thresholds; seeds & Validation max F1 for every model; seeds 0--4, every stochastic component reseeded \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+
+\subsection{Baselines and Re-implemented Methods}
+Every baseline is trained on the same training partition, thresholded on the same validation partition and tested on the same 555,719 transactions: Logistic Regression and Random Forest on the tabular features, and single-stage LightGBM and XGBoost, the latter on the same 69 features as the cascade. We also re-implement the core idea of three published approaches: Random Forest with SMOTE on the training partition only (minority-to-majority ratio 0.1) \cite{r2,r15}; Random Forest with random undersampling to 1:1; and a focal-loss MLP  as in \cite{r3}. The temporal-only and graph-only ablation variants play the role of sequence-based \cite{r6} and relation-based \cite{r5} detectors.
+
+\subsection{Data and Leakage Checks}
+Stage 1 trained on permuted labels reached chance level (ROC-AUC 0.473, PR-AUC 0.0036 at prevalence 0.0039), and no single input separates the classes (best: card\_amt\_24h\_log, ROC-AUC 0.855). Removing the 163 all-fraud transactions of unseen cards leaves precision 0.973, recall 0.840 and F1 0.901 (seed 0), so the results do not rest on this simulator shortcut.
+
+\subsection{Threshold Selection}
+\begin{figure}[!tb]
+\centering
+\includegraphics[width=\columnwidth]{fig_threshold.png}
+\caption{Validation precision, recall and F1 versus the Stage 2 threshold $\tau_{2}$.}
+\label{fig:2}
+\end{figure}
+Fig.~\ref{fig:2} shows the validation trade-off used to select $\tau_{2}$; the chosen value maximizes validation F1 without using the test file.
+
+\subsection{Comparison Under One Threshold Rule}
+\begin{table*}[!t]
+\centering
+\caption{Test results on all 555,719 transactions (mean $\pm$ s.d., five seeds; bold = best)}
+\label{tab:III}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+
+\begin{tabular}{@{}lccccccccccc@{}}
+\toprule
+\textbf{Model} & \textbf{Feat.} & \textbf{ROC-AUC} & \textbf{PR-AUC} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{Alerts/1k} & \textbf{P@R=.70} & \textbf{P@R=.80} & \textbf{\begin{tabular}[c]{@{}c@{}}R@FPR\\=.01\%\end{tabular}} & \textbf{\begin{tabular}[c]{@{}c@{}}R@FPR\\=.05\%\end{tabular}} \\
+\midrule
+Logistic Regression & T & 0.945$\pm$0.000 & 0.269$\pm$0.000 & 0.386$\pm$0.000 & 0.580$\pm$0.000 & 0.464$\pm$0.000 & 5.81$\pm$0.00 & 0.194$\pm$0.000 & 0.073$\pm$0.000 & 0.002$\pm$0.000 & 0.004$\pm$0.000 \\
+Random Forest & T & 0.996$\pm$0.001 & 0.939$\pm$0.001 & 0.917$\pm$0.008 & 0.864$\pm$0.006 & 0.890$\pm$0.002 & 3.64$\pm$0.06 & 0.986$\pm$0.002 & 0.959$\pm$0.002 & 0.773$\pm$0.005 & 0.894$\pm$0.003 \\
+LightGBM (Stage 1 alone) & T & 0.999$\pm$0.000 & 0.960$\pm$0.004 & 0.942$\pm$0.011 & 0.900$\pm$0.012 & 0.920$\pm$0.007 & 3.69$\pm$0.08 & 0.996$\pm$0.002 & 0.989$\pm$0.002 & 0.866$\pm$0.008 & 0.931$\pm$0.011 \\
+XGBoost & all & \textbf{0.999}$\pm$0.000 & \textbf{0.966}$\pm$0.001 & 0.946$\pm$0.011 & \textbf{0.905}$\pm$0.007 & \textbf{0.925}$\pm$0.003 & 3.69$\pm$0.07 & \textbf{0.997}$\pm$0.001 & \textbf{0.990}$\pm$0.001 & \textbf{0.876}$\pm$0.004 & \textbf{0.935}$\pm$0.004 \\
+RF + SMOTE \cite{r2,r15} & T & 0.995$\pm$0.000 & 0.921$\pm$0.001 & 0.857$\pm$0.033 & 0.863$\pm$0.014 & 0.860$\pm$0.011 & 3.89$\pm$0.22 & 0.978$\pm$0.001 & 0.943$\pm$0.004 & 0.758$\pm$0.007 & 0.859$\pm$0.003 \\
+RF + undersampling \cite{r15} & T & 0.997$\pm$0.000 & 0.892$\pm$0.008 & 0.859$\pm$0.026 & 0.804$\pm$0.035 & 0.830$\pm$0.012 & 3.62$\pm$0.26 & 0.932$\pm$0.023 & 0.865$\pm$0.022 & 0.625$\pm$0.034 & 0.803$\pm$0.020 \\
+Focal-loss MLP \cite{r3} & T & 0.979$\pm$0.002 & 0.727$\pm$0.015 & 0.642$\pm$0.074 & 0.694$\pm$0.029 & 0.664$\pm$0.030 & 4.23$\pm$0.66 & 0.624$\pm$0.033 & 0.366$\pm$0.024 & 0.464$\pm$0.042 & 0.598$\pm$0.014 \\
+Two-stage cascade (ours) & all & \textbf{0.999}$\pm$0.000 & 0.960$\pm$0.004 & \textbf{0.980}$\pm$0.004 & 0.848$\pm$0.006 & 0.909$\pm$0.002 & \textbf{3.34}$\pm$0.03 & 0.995$\pm$0.001 & \textbf{0.990}$\pm$0.002 & 0.851$\pm$0.008 & 0.851$\pm$0.008 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig_curves.png}
+\caption{Test ROC, precision--recall and workload curves with validation-selected operating points (seed 0).}
+\label{fig:3}
+\end{figure*}
+Table~\ref{tab:III} and Fig.~\ref{fig:3} show that the cascade has the highest precision (0.980 $\pm$ 0.004) and fewest alerts (3.34 per 1,000; 37 false positives), but its F1 (0.909 $\pm$ 0.002) trails single-stage XGBoost (0.925 $\pm$ 0.003; seed-0 paired bootstrap difference [$-$0.025, $-$0.009]) and matches LightGBM ($-$0.001, [$-$0.007, 0.005]), while beating Random Forest (0.890; +0.018, [0.010, 0.026]), the resampled forests (0.860, 0.830), the focal-loss MLP (0.664) and Logistic Regression (0.464; 0.101 at a fixed 0.5 threshold). At recall 0.70 and 0.80 all boosters exceed 0.98 precision and at 0.05\% FPR the cascade is capped at its Stage 1 recall (0.851 vs. 0.935), so its precision gain reflects its operating point rather than better ranking (composite ROC-AUC 0.999, PR-AUC 0.960).
+
+\subsection{Stage-Wise Accounting and Routing}
+\begin{table}[!tb]
+\centering
+\caption{Stage-wise accounting of the cascade (mean of five seeds)}
+\label{tab:IV}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Test file: 555,719 txns (2,145 fraud)} & \textbf{Value} \\
+\midrule
+Routed to Stage 2 (screening rate) & 1,866 (0.34\% $\pm$ 0.00) \\
+Fraud routed (Stage 1 recall) & 1,824 (0.851 $\pm$ 0.008) \\
+Fraud removed by Stage 1 (unrecoverable) & 321 $\pm$ 16 \\
+Fraud rejected / legit. cleared by Stage 2 & 6 $\pm$ 8 / 5 $\pm$ 4 \\
+Stage 2 recall / precision on routed txns & 0.997 / 0.980 \\
+Final alerts per 1,000 txns; TP / FP & 3.34; 1,818 / 37 \\
+System recall / precision & 0.848 / 0.980 \\
+Stage 2 training set, in-sample: fraud / legit. & 5,968 / 0 \\
+Stage 2 training set, out-of-fold: fraud / legit. & 5,267 / 194 \\
+Validation routing: fraud share of routed & 0.985 \\
+\bottomrule
+\end{tabular}
+\end{table}
+Table~\ref{tab:IV} shows that Stage 1 routes 0.34\% of test transactions carrying 0.851 of the fraud, so 321 $\pm$ 16 frauds (about 15\%) are lost before Stage 2, which changes little (recall 0.997, precision 0.980 on routed transactions) because the routed set is already 0.978 fraud. In-sample routing passes all 5,968 training frauds and no legitimate record in every seed, leaving the verifier untrainable, whereas out-of-fold routing yields about 194 legitimate records and a routed fraud share (0.965) close to deployment (0.985).
+
+\subsection{Stage 1 Recall Target}
+\begin{table}[!tb]
+\centering
+\caption{Effect of the Stage 1 recall target (mean $\pm$ s.d., five seeds)}
+\label{tab:V}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{Target} & \textbf{Routed (\%)} & \textbf{S1 rec.} & \textbf{Legit. in $D_{2}$} & \textbf{Prec.} & \textbf{Recall} & \textbf{F1} & \textbf{Alerts/1k} \\
+\midrule
+0.90 & 0.34$\pm$0.00 & 0.851$\pm$0.008 & 194 & 0.980$\pm$0.004 & 0.848$\pm$0.006 & 0.909$\pm$0.002 & 3.34 \\
+0.95 & 0.40$\pm$0.03 & 0.924$\pm$0.006 & 844 & 0.957$\pm$0.008 & 0.901$\pm$0.008 & 0.928$\pm$0.005 & 3.63 \\
+0.98 & 0.81$\pm$0.12 & 0.972$\pm$0.003 & 6,296 & 0.955$\pm$0.014 & 0.905$\pm$0.008 & 0.930$\pm$0.003 & 3.66 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+Table~\ref{tab:V} shows that raising the Stage 1 target from 0.90 to 0.98 lifts Stage 1 recall from 0.851 to 0.972 and the screening rate from 0.34\% to 0.81\%, so F1 rises from 0.909 to 0.930 (precision 0.980 to 0.955, alerts 3.34 to 3.66 per 1,000) as the verifier removes about 96\% of the roughly 2,390 legitimate transactions it receives. The 0.90 target was fixed in advance; the higher targets are a sensitivity analysis.
+
+\subsection{Matched Factorial Ablation}
+\begin{table}[!tb]
+\centering
+\caption{Matched factorial ablation: test F1 and PR-AUC (mean $\pm$ s.d.)}
+\label{tab:VI}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Features} & \textbf{Single LightGBM} & \textbf{Single XGBoost} & \textbf{Two-stage} \\
+\midrule
+Tabular (T) & 0.920 $\pm$ 0.007 & 0.923 $\pm$ 0.002 & 0.909 $\pm$ 0.004 \\
+T + temporal & 0.931 $\pm$ 0.002 & 0.930 $\pm$ 0.001 & 0.910 $\pm$ 0.003 \\
+T + graph & 0.917 $\pm$ 0.007 & 0.913 $\pm$ 0.001 & 0.909 $\pm$ 0.003 \\
+T + temporal + graph & 0.929 $\pm$ 0.002 & 0.925 $\pm$ 0.003 & 0.909 $\pm$ 0.002 \\
+T (PR-AUC) & 0.960 $\pm$ 0.004 & 0.968 $\pm$ 0.000 & 0.960 $\pm$ 0.004 \\
+T + temporal (PR-AUC) & 0.963 $\pm$ 0.004 & 0.970 $\pm$ 0.001 & 0.960 $\pm$ 0.004 \\
+T + graph (PR-AUC) & 0.959 $\pm$ 0.003 & 0.962 $\pm$ 0.001 & 0.960 $\pm$ 0.004 \\
+T + temp. + graph (PR-AUC) & 0.962 $\pm$ 0.001 & 0.966 $\pm$ 0.001 & 0.960 $\pm$ 0.004 \\
+\bottomrule
+\end{tabular}
+\end{table}
+Table~\ref{tab:VI} shows that the temporal embedding improves every single-stage model (LightGBM 0.920 to 0.931, XGBoost 0.923 to 0.930), whereas the graph embedding lowers F1 in every single-stage cell (e.g., XGBoost 0.923 to 0.913). In the two-stage architecture the feature set barely matters (0.909--0.910) because Stage 1 recall bounds the result.
+
+\subsection{Interpretation and Temporal Behaviour}
+\begin{figure}[!tb]
+\centering
+\includegraphics[width=\columnwidth]{fig_shap.png}
+\caption{SHAP values of the Stage 2 verifier for 2,000 routed test transactions.}
+\label{fig:4}
+\end{figure}
+\begin{figure}[!tb]
+\centering
+\includegraphics[width=\columnwidth]{fig_monthly.png}
+\caption{Monthly test precision, recall, F1 and maximum PSI (seed 0).}
+\label{fig:5}
+\end{figure}
+\begin{table}[!tb]
+\centering
+\caption{Monthly test performance, PSI and ADWIN detections (seed 0)}
+\label{tab:VII}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{Month} & \textbf{Txns} & \textbf{Fraud} & \textbf{Prec.} & \textbf{Rec.} & \textbf{F1} & \textbf{PS$I_{\mathrm{max}}$} & \textbf{ADWIN} \\
+\midrule
+Jun & 30,058 & 133 & 1.000 & 0.887 & 0.940 & 0.068 & 0 \\
+Jul & 85,848 & 321 & 0.964 & 0.835 & 0.895 & 0.019 & 0 \\
+Aug & 88,759 & 415 & 0.977 & 0.834 & 0.900 & 0.025 & 1 \\
+Sep & 69,533 & 340 & 0.993 & 0.859 & 0.921 & 0.018 & 0 \\
+Oct & 69,348 & 384 & 0.980 & 0.872 & 0.923 & 0.044 & 0 \\
+Nov & 72,635 & 294 & 0.969 & 0.840 & 0.900 & 0.008 & 0 \\
+Dec & 139,538 & 258 & 0.947 & 0.837 & 0.889 & 0.572 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+Fig.~\ref{fig:4} shows that the verifier relies most on amt\_log, tt\_emb\_11, merch\_txn\_count, category\_freq, time\_since\_last\_log and tt\_emb\_4, with 7 temporal and no graph dimensions among the top 20 features. Fig.~\ref{fig:5} and Table~\ref{tab:VII} show monthly F1 between 0.889 and 0.940 (lowest in December); ADWIN flags one change (7 August) and PSI peaks in December (0.57) with weak correlation to monthly F1 ($\rho$ = 0.07, p = 0.88), so neither shows that drift caused a decline.
+
+\subsection{Comparison with Related Work}
+Table~\ref{tab:I} (Section II) contrasts the framework with closely related studies; their scores come from other datasets, splits and threshold rules, so only the re-implemented methods of Table~\ref{tab:III} are directly comparable, and among them the cascade has the highest precision and is surpassed in F1 only by the single-stage boosters.
+
+
+
+
+\section{Conclusion and Future Work}\label{sec:conclusion}
+We evaluated a leakage-aware two-stage fraud detector that fuses causal tabular, temporal and customer--merchant graph features under a chronological protocol with one threshold rule, matched ablations, out-of-fold routing and five seeds. The temporal embedding improves single-stage models, while the graph embedding does not. At its pre-specified target the cascade gives the highest precision (0.980) and fewest alerts (3.34 per 1,000) but not the highest F1, because its filter bounds recall; a 0.98 target recovers F1 0.930 with the verifier on only 0.81\% of transactions, and out-of-fold routing is required for the verifier to be trainable. Future work will evaluate entity-disjoint splits, cost-sensitive objectives with institution-specific losses, latency, adversarial robustness, drift-triggered retraining and real transaction streams.
+
+\section*{Acknowledgment}
+The authors express their sincere gratitude to the Ubiquitous, Cloud, and Human-Computer Interaction (UCH) Research Group, Department of Computer Science, American International University-Bangladesh, for supporting this research.
+
+\begin{thebibliography}{99}
+\footnotesize
+\bibitem{r1} K. Hayat and B. Magnier, ``Data leakage and deceptive performance: A critical examination of credit card fraud detection methodologies,'' \emph{Mathematics}, vol. 13, no. 16, Art. no. 2563, 2025, doi: 10.3390/math13162563.
+\bibitem{r2} M. T. Adesina and L. Howe, ``Credit card fraud detection using machine learning and artificial intelligence (imbalanced dataset),'' \emph{Int. J. Sci. Res. Arch.}, vol. 12, no. 2, pp. 2072--2080, 2024, doi: 10.30574/ijsra.2024.12.2.1430.
+\bibitem{r3} T. Albalawi and S. Dardouri, ``Enhancing credit card fraud detection using traditional and deep learning models with class imbalance mitigation,'' \emph{Front. Artif. Intell.}, vol. 8, Art. no. 1643292, 2025, doi: 10.3389/frai.2025.1643292.
+\bibitem{r4} C.-T. Chen, C. Lee, S.-H. Huang, and W.-C. Peng, ``Credit card fraud detection via intelligent sampling and self-supervised learning,'' \emph{ACM Trans. Intell. Syst. Technol.}, vol. 15, no. 2, pp. 1--29, 2024, doi: 10.1145/3641283.
+\bibitem{r5} A. Cherif, H. Ammar, M. Kalkatawi, S. Alshehri, and A. Imine, ``Encoder--decoder graph neural network for credit card fraud detection,'' \emph{J. King Saud Univ.--Comput. Inf. Sci.}, vol. 36, Art. no. 102003, 2024, doi: 10.1016/j.jksuci.2024.102003.
+\bibitem{r6} J. Chen, Y. Liang, J. Liu, and M. Zhou, ``Temporal Transformer with conditional tabular GAN for credit card fraud detection: A sequential deep learning approach,'' \emph{Mathematics}, vol. 14, no. 7, Art. no. 1183, 2026, doi: 10.3390/math14071183.
+\bibitem{r7} D. Lunghi, Y. Molinghen, A. Simitsis, T. Lenaerts, and G. Bontempi, ``FRAUD-RLA: A new reinforcement learning adversarial attack against credit card fraud detection,'' \emph{IEEE Trans. Dependable Secure Comput.}, vol. 23, no. 3, pp. 7468--7481, 2026, doi: 10.1109/TDSC.2026.3673847.
+\bibitem{r8} K. Shenoy, ``Credit card transactions fraud detection dataset,'' Kaggle, 2020. [Online]. Available: \url{https://www.kaggle.com/datasets/kartik2112/fraud-detection}
+\bibitem{r9} A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A. N. Gomez, L. Kaiser, and I. Polosukhin, ``Attention is all you need,'' in \emph{Proc. NeurIPS}, 2017, pp. 5998--6008.
+\bibitem{r10} W. L. Hamilton, R. Ying, and J. Leskovec, ``Inductive representation learning on large graphs,'' in \emph{Proc. NeurIPS}, 2017, pp. 1024--1034.
+\bibitem{r11} G. Ke, Q. Meng, T. Finley, T. Wang, W. Chen, W. Ma, Q. Ye, and T.-Y. Liu, ``LightGBM: A highly efficient gradient boosting decision tree,'' in \emph{Proc. NeurIPS}, 2017, pp. 3146--3154.
+\bibitem{r12} T. Chen and C. Guestrin, ``XGBoost: A scalable tree boosting system,'' in \emph{Proc. 22nd ACM SIGKDD Int. Conf. Knowl. Discov. Data Min.}, 2016, pp. 785--794.
+\bibitem{r13} S. M. Lundberg and S.-I. Lee, ``A unified approach to interpreting model predictions,'' in \emph{Proc. NeurIPS}, 2017, pp. 4765--4774.
+\bibitem{r14} A. Bifet and R. Gavaldà, ``Learning from time-changing data with adaptive windowing,'' in \emph{Proc. SIAM Int. Conf. Data Mining}, 2007, pp. 443--448.
+\bibitem{r15} A. Hussain, V. Dhanawat, A. Aslam, N. Iqbal, and S. Tripura, ``Credit card fraud detection using machine learning techniques: Dealing with imbalanced data using over-sampling and under-sampling methods,'' in \emph{Proc. BTS-I2C}, Jember, Indonesia, 2024, pp. 676--681, doi: 10.1109/BTS-I2C63534.2024.10942037.
+\bibitem{r16} N. V. Chawla, K. W. Bowyer, L. O. Hall, and W. P. Kegelmeyer, ``SMOTE: Synthetic minority over-sampling technique,'' \emph{J. Artif. Intell. Res.}, vol. 16, pp. 321--357, 2002.
+\bibitem{r17} T.-Y. Lin, P. Goyal, R. Girshick, K. He, and P. Dollár, ``Focal loss for dense object detection,'' in \emph{Proc. IEEE Int. Conf. Comput. Vis. (ICCV)}, 2017, pp. 2980--2988.
+\bibitem{r18} M. Al Rafi, G. N. Rodrigues, M. N. H. Mir, M. S. M. Bhuiyan, A. A. Eva, A. Nahar, and K. Nur, ``CCFD-SSL: Optimizing real-time credit card fraud detection using self-supervised learning and contrastive representations,'' in \emph{Proc. 2024 IEEE 3rd Int. Conf. Robotics, Automation, Artificial-Intelligence and Internet-of-Things (RAAICON)}, 2024, pp. 258--263, doi: 10.1109/RAAICON64172.2024.10928582.
+\end{thebibliography}
+
+\end{document}
